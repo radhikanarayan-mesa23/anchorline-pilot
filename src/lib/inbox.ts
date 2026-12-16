@@ -1,10 +1,10 @@
-import { ImapFlow } from "imapflow";
 import { simpleParser, ParsedMail } from "mailparser";
 import { z } from "zod";
 import { db, loadConfig, setConfig, startRun, finishRun } from "./db";
 import { env } from "./env";
 import { gemini, costOf } from "./classify";
 import { sendMail } from "./mail";
+import { listRecent, getRaw } from "./gmail";
 
 /** Authorised = exact From address AND SPF+DKIM pass in the receiving server's Authentication-Results. */
 export function authorise(from: string | undefined, authRes: string, allowed: string) {
@@ -63,21 +63,15 @@ export async function handleEmail(m: ParsedMail, opts: { send?: boolean; authRes
 
 export async function runInbox() {
   const run = await startRun("inbox"); let n = 0;
-  const c = new ImapFlow({ host: "imap.gmail.com", port: 993, secure: true, auth: { user: env("GMAIL_ADDRESS"), pass: env("GMAIL_APP_PASSWORD") }, logger: false });
   try {
-    await c.connect(); const lock = await c.getMailboxLock("INBOX");
-    try {
-      const uids = (await c.search({ seen: false })) || [];
-      for (const uid of uids) {
-        const msg = await c.fetchOne(String(uid), { source: true }, { uid: true });
-        if (!msg || !msg.source) continue;
-        const parsed = await simpleParser(msg.source);
-        const { data: dup } = await db().from("emails").select("id").eq("message_id", parsed.messageId ?? "").maybeSingle();
-        try { if (!dup) await handleEmail(parsed); await c.messageFlagsAdd(String(uid), ["\\Seen"], { uid: true }); n++; }
-        catch (e: any) { console.error("email left unread for retry:", e.message); }   // e.g. model down: retried in 5 min
-      }
-    } finally { lock.release(); }
-    await c.logout(); await finishRun(run, { ok: true, summary: `${n} emails handled` });
+    for (const id of await listRecent()) {
+      const parsed = await simpleParser(await getRaw(id));
+      const { data: dup } = await db().from("emails").select("id").eq("message_id", parsed.messageId ?? "").maybeSingle();
+      if (dup) continue;                                   // already handled
+      try { await handleEmail(parsed); n++; }
+      catch (e: any) { console.error("email left for retry:", e.message); }   // no row written, so the next run retries it
+    }
+    await finishRun(run, { ok: true, summary: `${n} new emails handled` });
   } catch (e: any) { await finishRun(run, { ok: false, error: String(e.message) }); throw e; }
   return { handled: n };
 }
