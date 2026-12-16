@@ -20,18 +20,19 @@ export const Kpi = ({ label, value, small, c }: { label: string; value: string; 
 export function EquityChart({ d, scale = 1 }: { d: Data; scale?: number }) {
   const s = d.snaps as any[];
   if (s.length < 2) return <Empty why="The line appears after the second equity snapshot. Snapshots are taken after each trade cycle once the system is running." />;
-  const W = 760, H = 220, P = 36, eq = s.map((x) => Number(x.equity) * scale), base = eq[0];
+  const W = 760, H = 220, P = 68, R = W - 84, eq = s.map((x) => Number(x.equity) * scale), base = eq[0];
   const spy = s.map((x) => (s[0].spy && x.spy ? (Number(x.spy) / Number(s[0].spy)) * base : null));
   const all = [...eq, ...spy.filter((v): v is number => v != null)], lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo || base * 0.01) * 0.15;
   const t0 = Date.parse(s[0].at), t1 = Date.parse(s.at(-1).at) || t0 + 1;
-  const X = (i: number) => P + ((Date.parse(s[i].at) - t0) / (t1 - t0 || 1)) * (W - P - 8), Y = (v: number) => H - 24 - ((v - (lo - pad)) / (hi - lo + 2 * pad)) * (H - 40);
+  const X = (i: number) => P + ((Date.parse(s[i].at) - t0) / (t1 - t0 || 1)) * (R - P), Y = (v: number) => H - 24 - ((v - (lo - pad)) / (hi - lo + 2 * pad)) * (H - 40);
   const path = (a: (number | null)[]) => a.map((v, i) => (v == null ? "" : `${i && a[i - 1] != null ? "L" : "M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`)).join("");
   const ticks = [lo, (lo + hi) / 2, hi];
   return (<svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Portfolio value compared with SPY">
-    {ticks.map((v, i) => <g key={i}><line x1={P} x2={W - 8} y1={Y(v)} y2={Y(v)} stroke="#e6eaed" /><text x={P - 6} y={Y(v) + 4} textAnchor="end" fontSize="11" fill="#5a6772">{usd(v)}</text></g>)}
+    {ticks.map((v, i) => <g key={i}><line x1={P} x2={R} y1={Y(v)} y2={Y(v)} stroke="#e6eaed" /><text x={P - 6} y={Y(v) + 4} textAnchor="end" fontSize="11" fill="#5a6772">{usd(v)}</text></g>)}
     <path d={path(spy)} fill="none" stroke="#9aa6b0" strokeWidth="1.5" /><path d={path(eq)} fill="none" stroke="#0b6e6e" strokeWidth="2.5" />
-    <text x={W - 8} y={Y(eq.at(-1)!) - 8} textAnchor="end" fontSize="12" fill="#0b6e6e">Portfolio</text>
-    {spy.at(-1) != null && <text x={W - 8} y={Y(spy.at(-1)!) + 16} textAnchor="end" fontSize="12" fill="#5a6772">SPY, same start</text>}</svg>);
+    {(() => { const ye = Y(eq.at(-1)!), ys = spy.at(-1) != null ? Y(spy.at(-1)!) : null; const sy = ys == null ? 0 : Math.abs(ys - ye) < 16 ? (ys <= ye ? ys - 8 : ys + 8) : ys;
+      return <><text x={R + 8} y={(ys != null && Math.abs(ys - ye) < 16 && ys <= ye ? ye + 8 : ye) + 4} fontSize="12" fontWeight="600" fill="#0b6e6e">Portfolio</text>
+      {ys != null && <text x={R + 8} y={sy + 4} fontSize="12" fill="#5a6772">SPY</text>}</>; })()}</svg>);
 }
 /** Hold clock: the 3-session window every position must be sold inside (rule R2). */
 export function HoldClock({ entry, max = 3 }: { entry: string; max?: number }) {
