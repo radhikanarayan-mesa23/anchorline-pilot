@@ -25,6 +25,3 @@ create table if not exists emails(id bigserial primary key, message_id text uniq
 create table if not exists runs(id bigserial primary key, kind text not null, started_at timestamptz default now(), finished_at timestamptz, ok boolean, summary text, error text, tokens_in int default 0, tokens_out int default 0, cost_usd numeric default 0, details jsonb);
 create table if not exists equity_snapshots(id bigserial primary key, at timestamptz default now(), equity numeric, cash numeric, spy numeric);
 
--- dashboards read through the server only; lock tables from the public API
-alter table sources enable row level security; alter table news enable row level security; alter table decisions enable row level security; alter table trades enable row level security;
-alter table config enable row level security; alter table config_history enable row level security; alter table emails enable row level security; alter table runs enable row level security; alter table equity_snapshots enable row level security;

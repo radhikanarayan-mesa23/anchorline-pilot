@@ -5,7 +5,7 @@ News-driven **paper** trading for a $100,000 Alpaca paper account, 14 to 18 Dec 
 **Rule: AI proposes, code disposes.** Gemini only classifies news. Code sizes orders, applies every limit, calls the broker and edits config.
 
 ## Architecture
-Supabase `pg_cron` + `pg_net` call CRON_SECRET-protected Next.js routes on Vercel:
+Data lives in Neon Postgres. An external cron (see `CRON.md`) calls CRON_SECRET-protected Next.js routes on Vercel:
 
 | Route | When (UTC) | Does |
 |---|---|---|
@@ -29,7 +29,7 @@ npm install && npm test
 cp .env.example .env.local   # fill in; never commit
 npm run dry-run              # prints would-be orders, sends none
 ```
-Apply `supabase/migrations/001_init.sql`, then `supabase/schedule.sql.template` (fill `__APP_URL__`, `__CRON_SECRET__`).
+Set `DATABASE_URL` (Neon), run `npm run migrate` to create tables and seed config, deploy to Vercel, then set up the four cron jobs in `CRON.md`.
 
 ## Known gaps
 - Nothing ran or was reported on 14 and 15 Dec; nothing is backfilled.
