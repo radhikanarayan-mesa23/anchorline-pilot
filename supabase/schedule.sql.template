@@ -1,0 +1,13 @@
+-- Replace __APP_URL__ (e.g. https://anchorline.vercel.app) and __CRON_SECRET__ before running. Times are UTC.
+create extension if not exists pg_cron; create extension if not exists pg_net;
+select cron.unschedule(jobname) from cron.job where jobname like 'anchorline-%';
+-- report 13:45 UTC = 7:15 PM IST, every day (Mon-Fri window days; also weekends harmlessly skipped by Alpaca clock where relevant)
+select cron.schedule('anchorline-report','45 13 * * *',$$select net.http_post(url:='__APP_URL__/api/report',headers:='{"Authorization":"Bearer __CRON_SECRET__"}'::jsonb,timeout_milliseconds:=55000)$$);
+-- trade cycle every 15 min, 14:35-20:45 UTC, Mon-Fri; the route also checks the Alpaca clock (holidays)
+select cron.schedule('anchorline-cycle-a','35,50 14 * * 1-5',$$select net.http_post(url:='__APP_URL__/api/cycle',headers:='{"Authorization":"Bearer __CRON_SECRET__"}'::jsonb,timeout_milliseconds:=55000)$$);
+select cron.schedule('anchorline-cycle-b','5,20,35,50 15-19 * * 1-5',$$select net.http_post(url:='__APP_URL__/api/cycle',headers:='{"Authorization":"Bearer __CRON_SECRET__"}'::jsonb,timeout_milliseconds:=55000)$$);
+select cron.schedule('anchorline-cycle-c','5,20,35 20 * * 1-5',$$select net.http_post(url:='__APP_URL__/api/cycle',headers:='{"Authorization":"Bearer __CRON_SECRET__"}'::jsonb,timeout_milliseconds:=55000)$$);
+select cron.schedule('anchorline-cycle-d','45 20 * * 1-5',$$select net.http_post(url:='__APP_URL__/api/cycle',headers:='{"Authorization":"Bearer __CRON_SECRET__"}'::jsonb,timeout_milliseconds:=55000)$$);
+-- exits every 5 min during market hours (14:30-21:00 UTC); inbox every 5 min all day
+select cron.schedule('anchorline-exits','*/5 14-20 * * 1-5',$$select net.http_post(url:='__APP_URL__/api/exits',headers:='{"Authorization":"Bearer __CRON_SECRET__"}'::jsonb,timeout_milliseconds:=55000)$$);
+select cron.schedule('anchorline-inbox','*/5 * * * *',$$select net.http_post(url:='__APP_URL__/api/inbox',headers:='{"Authorization":"Bearer __CRON_SECRET__"}'::jsonb,timeout_milliseconds:=55000)$$);
