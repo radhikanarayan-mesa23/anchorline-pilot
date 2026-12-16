@@ -1,3 +1,8 @@
+/* Tailwind theme + utilities only (no preflight reset). The dashboards' own CSS sits in the base layer, so utility classes win over it. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@layer base {
 :root{--ground:#f3f5f6;--panel:#fff;--ink:#14202b;--mute:#5a6772;--line:#dde2e6;--hue:#0b6e6e;--bad:#b3372f;--font:ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 *{box-sizing:border-box}body{margin:0;background:var(--ground);color:var(--ink);font:15px/1.5 var(--font);font-variant-numeric:tabular-nums}
 a{color:var(--hue)}a:focus-visible,button:focus-visible{outline:2px solid var(--hue);outline-offset:2px}
@@ -13,3 +18,5 @@ table{width:100%;border-collapse:collapse;font-size:14px}th{font-weight:500;colo
 .clock{display:inline-flex;gap:3px;vertical-align:middle}.clock i{width:18px;height:8px;border-radius:2px;background:#e1e6ea}.clock i.on{background:var(--hue)}.clock i.past{background:#9ac4c4}
 .empty{color:var(--mute);padding:14px 0}.note{background:#e9eef1;border-radius:6px;padding:8px 12px;color:var(--mute);font-size:13px;margin-bottom:12px}
 .land{display:grid;gap:12px;margin-top:20px}.land a{display:block;background:var(--panel);border-radius:8px;padding:18px;text-decoration:none;color:var(--ink)}.land a b{display:block;font-size:18px}.land a span{color:var(--mute)}
+
+}
