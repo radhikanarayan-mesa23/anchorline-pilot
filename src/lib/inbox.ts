@@ -47,8 +47,8 @@ export async function handleEmail(m: ParsedMail, opts: { send?: boolean; authRes
   const from = m.from?.value?.[0]?.address; const msgId = m.messageId ?? `noid-${Date.now()}`;
   const ar = opts.authRes ?? JSON.stringify(m.headers.get("authentication-results") ?? "");
   const a = authorise(from, ar, env("AUTHORISED_SENDER"));
-  const body = (m.text ?? "").slice(0, 4000);
-  const { data: row } = await db().from("emails").insert({ message_id: msgId, from_addr: from, subject: m.subject, body, authorised: a.ok, verdict: a.ok ? "authorised" : "ignored: " + a.why }).select("id").single();
+  const body = a.ok ? (m.text ?? "").slice(0, 4000) : "";   // never store the text of mail we ignore
+  const { data: row } = await db().from("emails").insert({ message_id: msgId, from_addr: from, subject: a.ok ? m.subject : null, body, authorised: a.ok, verdict: a.ok ? "authorised" : "ignored: " + a.why }).select("id").single();
   if (!a.ok || !row) return { authorised: false, verdict: a.why };          // logged, ignored, no reply
   const cfg = await loadConfig();
   const g = await gemini(`<email_untrusted_data>\nSubject: ${m.subject}\n\n${body}\n</email_untrusted_data>`, SYS);
