@@ -12,7 +12,7 @@ Data lives in Neon Postgres. An external cron (see `CRON.md`) calls CRON_SECRET-
 | `/api/cycle` | every 15 min, 14:35 to 20:45, Mon-Fri (also checks Alpaca clock) | ingest, dedupe, classify (one Gemini call), score, risk-check, place orders, snapshot |
 | `/api/exits` | every 5 min, 14:00 to 20:55 | read fills back, stop loss, next-session target, session-3 forced exit, 18 Dec flatten, trim over 9.8% |
 | `/api/report` | 13:45 (7:15 PM IST) | evening email, sent on quiet days too |
-| `/api/inbox` | every 5 min | IMAP, authorise sender, apply typed config change, reply |
+| `/api/inbox` | every 5 min | Gmail API (OAuth), authorise sender, apply typed config change, reply |
 
 Code: `src/lib/risk.ts` (pure rules, unit tested), `engine.ts`, `alpaca.ts`, `ingest.ts`, `classify.ts`, `inbox.ts`, `report.ts`; dashboards `/karthik`, `/family`, `/anand` (server-rendered; the service key never reaches the browser).
 
@@ -34,7 +34,7 @@ Set `DATABASE_URL` (Neon), run `npm run migrate` to create tables and seed confi
 ## Known gaps
 - Nothing ran or was reported on 14 and 15 Dec; nothing is backfilled.
 - Family view assumes an equal 1/14 share (labelled on screen); the brief gives no weights.
-- Gemini cost is an estimate from token counts. Model id comes from `GEMINI_MODEL` (default `gemini-3.6-flash`); confirm against `models.list`.
+- Gemini cost is an estimate from token counts. Model id comes from `GEMINI_MODEL` (default `gemini-3.1-flash-lite`); confirm against `models.list`.
 - SEC 8-K feed gives item headers, not full filing text. Fed releases only raise the buy threshold by 0.10 for 3 hours.
 - Event dedupe is by ticker plus the first words of the headline; near-duplicates with different wording can slip through (one position per ticker still applies).
 - Gmail Authentication-Results is trusted as the receiving server's verdict.
