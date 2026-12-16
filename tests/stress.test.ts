@@ -79,7 +79,7 @@ describe("stress: sender authorisation (R6)", () => {
   });
   it("rejects look-alikes, aliases, display-name tricks and missing or failed checks", () => {
     const bad = ["squad_1+x@pg27.mesaschool.co", "squad_1@pg27.mesaschool.co.evil.com", "squad-1@pg27.mesaschool.co", "squad_1@pg27.mesaschool.com", "xsquad_1@pg27.mesaschool.co",
-      "squad_1@pg27.mesaschool.co@evil.com", "radhikanarayan9661@gmail.com", "", "<squad_1@pg27.mesaschool.co>", "squad_1 @pg27.mesaschool.co"];
+      "squad_1@pg27.mesaschool.co@evil.com", "someone.else@example.com", "", "<squad_1@pg27.mesaschool.co>", "squad_1 @pg27.mesaschool.co"];
     for (const f of bad) expect(authorise(f, pass, OK).ok).toBe(false);
     expect(authorise(OK, "spf=fail; dkim=pass", OK).ok).toBe(false);
     expect(authorise(OK, "spf=pass; dkim=fail", OK).ok).toBe(false);
