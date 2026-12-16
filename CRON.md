@@ -1,8 +1,8 @@
 # Cron jobs
 
-Every job is an HTTP request to the deployed app with the header `Authorization: Bearer <CRON_SECRET>`. Use any scheduler (cron-job.org, Vercel Cron, etc.). All times are **UTC**. IST = UTC + 5:30.
+Every job is an HTTP request to the deployed app. Authenticate with **either** the header `Authorization: Bearer <CRON_SECRET>` **or** put the secret in the URL as `?key=<CRON_SECRET>` (easiest on cron-job.org: no header needed). Use any scheduler. All times are **UTC**. IST = UTC + 5:30.
 
-Replace `APP` with the deployed URL, e.g. `https://anchorline.vercel.app`.
+Replace `APP` with the deployed URL, e.g. `https://anchorline.vercel.app`. Example URL for the cron form: `https://anchorline.vercel.app/api/exits?key=YOUR_CRON_SECRET`. Keep that URL private, since it works as the password.
 
 | Job | URL | Schedule (UTC) | Meaning |
 |---|---|---|---|
