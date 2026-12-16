@@ -83,7 +83,31 @@ export async function runCycle(opts: { dry?: boolean; force?: boolean } = {}) {
     if (modelOk) for (const n of todo) if (!results.some((r) => r.news_id === n.id)) await db().from("decisions").insert({ news_id: n.id, run_id: run, action: "reject", reject_reason: "model returned no usable classification" });
 
     let placed = 0;
-    for (const { r, n, tr, sc } of rows) {
+    // Cheap rules first (no broker calls), so only the best few candidates cost API calls and a cycle fits in 60s.
+    const rejectRow = (r: any, n: any, tr: number, sc: number, why: string) => db().from("decisions").insert({ news_id: n.id, run_id: run, ticker: r.ticker, direction: r.direction, event_type: r.event_type, materiality: r.materiality, confidence: r.confidence, already_priced_risk: r.already_priced_risk, trust: tr, score: sc, reason: r.reason, action: "reject", reject_reason: why });
+    const survivors: typeof rows = [];
+    await Promise.all(rows.map(async (row) => {
+      const { r, n, tr, sc } = row;
+      const q = !r.ticker ? "no single stock identified" : r.direction !== "positive" ? "long only: direction is " + r.direction : r.already_priced_risk > 0.7 ? "likely already priced in" : tr < 0.4 ? "source trust below 0.4 cannot trigger alone" : sc < threshold ? `score ${sc.toFixed(2)} below threshold ${threshold}` : null;
+      if (q) await rejectRow(r, n, tr, sc, q); else survivors.push(row);
+    }));
+    survivors.sort((a, b) => b.sc - a.sc);
+    const top = survivors.slice(0, 8);
+    await Promise.all(survivors.slice(8).map((x) => rejectRow(x.r, x.n, x.tr, x.sc, "ranked below the best 8 candidates this cycle")));
+    // Account state is read once per cycle and updated locally as orders are placed.
+    let st: { acct: any; held: Set<string>; pending: number; sectors: string[]; openCount: number; total: number } | null = null;
+    const loadState = async () => {
+      const [acct, pos, oo, cnt, open] = await Promise.all([
+        alp.account(), alp.positions(), alp.openOrders(),
+        db().from("trades").select("id", { count: "exact", head: true }).neq("status", "cancelled"),
+        db().from("trades").select("sector,ticker").in("status", ["pending_buy", "open", "closing"]),
+      ]);
+      const o = (open.data ?? []) as any[];
+      return { acct, held: new Set<string>([...pos.map((p) => p.symbol), ...oo.map((x: any) => x.symbol), ...o.map((x) => x.ticker)]),
+        pending: oo.filter((x: any) => x.side === "buy").reduce((s: number, x: any) => s + Number(x.qty ?? 0) * Number(x.limit_price ?? 0), 0),
+        sectors: o.map((x) => x.sector).filter(Boolean) as string[], openCount: o.length, total: cnt.count ?? 0 };
+    };
+    for (const { r, n, tr, sc } of top) {
       const base: any = { news_id: n.id, run_id: run, ticker: r.ticker, direction: r.direction, event_type: r.event_type, materiality: r.materiality, confidence: r.confidence, already_priced_risk: r.already_priced_risk, trust: tr, score: sc, reason: r.reason };
       const reject = async (why: string) => { await db().from("decisions").insert({ ...base, action: "reject", reject_reason: why }); };
       if (!r.ticker) { await reject("no single stock identified"); continue; }
@@ -91,23 +115,19 @@ export async function runCycle(opts: { dry?: boolean; force?: boolean } = {}) {
       const ast = await alp.asset(ticker);
       const price = ast ? await alp.latestPrice(ticker) : null;
       if (!ast || !price) { await reject("asset not found or no price on Alpaca"); continue; }
-      const [acct, pos, oo, { count }, { data: open }] = await Promise.all([
-        alp.account(), alp.positions(), alp.openOrders(),
-        db().from("trades").select("id", { count: "exact", head: true }).neq("status", "cancelled"),
-        db().from("trades").select("sector,ticker").in("status", ["pending_buy", "open", "closing"]),
-      ]);
-      const pending = oo.filter((o: any) => o.side === "buy").reduce((s: number, o: any) => s + Number(o.qty ?? 0) * Number(o.limit_price ?? o.notional ?? price), 0);
+      st ??= await loadState();
+      const acct = st.acct;
       const ctx = {
         newsId: n.id, newsUrl: n.url, ticker, sector: r.sector ?? null, direction: r.direction, score: sc, trust: tr, priceRisk: r.already_priced_risk,
         price, priceAtNews: await alp.priceAt(ticker, n.published_at), newsAgeH: (Date.now() - Date.parse(n.published_at)) / 3600e3,
-        equity: Number(acct.equity), cash: Number(acct.cash), lastEquity: Number(acct.last_equity), pendingBuyNotional: pending,
-        heldTickers: [...pos.map((p) => p.symbol), ...oo.map((o: any) => o.symbol), ...(open ?? []).map((o: any) => o.ticker)],
-        openSectors: (open ?? []).map((o: any) => o.sector).filter(Boolean), openCount: (open ?? []).length, totalTrades: count ?? 0,
+        equity: Number(acct.equity), cash: Number(acct.cash), lastEquity: Number(acct.last_equity), pendingBuyNotional: st.pending,
+        heldTickers: [...st.held], openSectors: st.sectors, openCount: st.openCount, totalTrades: st.total,
         tradable: ast.tradable, usEquity: ast.usEquity, modelOk,
       };
       const why = checkBuy(ctx, { ...cfg, threshold });
       if (why) { await reject(why); continue; }
       const qty = sizeBuy(ctx, cfg), limit = Math.round(price * 1.002 * 100) / 100;
+      st.pending += qty * limit; st.held.add(ticker); st.openCount++; st.total++; if (r.sector) st.sectors.push(r.sector);   // later candidates see this order
       const coid = clientOrderId("buy", `${n.id}:${ticker}`, today);
       if (opts.dry) { wouldBuy.push({ ticker, qty, limit, score: +sc.toFixed(3), news: n.url, reason: r.reason }); await db().from("decisions").insert({ ...base, action: "dry_run_buy" }); continue; }
       const { data: dec } = await db().from("decisions").insert({ ...base, action: "buy" }).select("id").single();

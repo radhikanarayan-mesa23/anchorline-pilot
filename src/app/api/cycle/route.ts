@@ -1,6 +1,6 @@
 import { runCycle } from "@/lib/engine";
 import { authorised } from "@/lib/auth";
-export const maxDuration = 60;
+export const maxDuration = 120;
 export const dynamic = "force-dynamic";
 async function handle(req: Request) {
   if (!authorised(req)) return Response.json({ error: "unauthorized" }, { status: 401 });

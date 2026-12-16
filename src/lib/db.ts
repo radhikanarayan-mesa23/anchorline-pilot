@@ -11,7 +11,16 @@ const id = (x: string) => {
 };
 const prep = (col: string, v: unknown) => (JSONCOLS.has(col) ? JSON.stringify(v) : v);
 let sqlc: ReturnType<typeof neon> | null = null;
-const run = async (text: string, params: unknown[]) => (sqlc ??= neon(env("DATABASE_URL"))).query(text, params) as Promise<any[]>;
+// Postgres bigint ids arrive as strings; turn id-like columns into numbers so they match ids from code and from the model.
+const ID_COL = /(^id$|_id$|^duplicate_of$)/;
+const run = async (text: string, params: unknown[]) => {
+  const rows = (await (sqlc ??= neon(env("DATABASE_URL"))).query(text, params)) as any[];
+  for (const r of rows) for (const k in r) {
+    if (ID_COL.test(k) && typeof r[k] === "string" && /^\d+$/.test(r[k])) r[k] = Number(r[k]);
+    else if (r[k] instanceof Date) r[k] = r[k].toISOString();   // timestamps as ISO strings everywhere
+  }
+  return rows;
+};
 
 type Res<D = any[]> = { data: D; error: any; count?: number };
 class Q<D = any[]> implements PromiseLike<Res<D>> {

@@ -2,21 +2,25 @@ import { z } from "zod";
 import { env } from "./env";
 
 export const Result = z.object({
-  news_id: z.number(), ticker: z.string().nullable(), direction: z.enum(["positive", "negative", "neutral"]),
+  news_id: z.coerce.number(), ticker: z.string().nullable(), direction: z.enum(["positive", "negative", "neutral"]),
   event_type: z.string(), materiality: z.number().min(0).max(1), confidence: z.number().min(0).max(1),
   already_priced_risk: z.number().min(0).max(1), reason: z.string().min(5), sector: z.string().nullable().optional(),
 });
 export type ClassResult = z.infer<typeof Result>;
-export const model = () => process.env.GEMINI_MODEL || "gemini-3.6-flash";
+// Measured on 15 real news items: gemini-3.1-flash-lite 6s, gemini-3.5-flash 113s (too slow for a serverless cycle).
+export const model = () => process.env.GEMINI_MODEL || "gemini-3.1-flash-lite";
+const FALLBACK = "gemini-3.5-flash-lite";   // used once if the main model is overloaded (503/429)
 // Approximate Flash pricing (USD per 1M tokens); an estimate, shown as such on dashboards.
 export const PRICE = { in: 0.30, out: 2.50 };
 export const costOf = (i: number, o: number) => (i * PRICE.in + o * PRICE.out) / 1e6;
 
 export async function gemini(prompt: string, system: string): Promise<{ json: unknown; tin: number; tout: number }> {
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model()}:generateContent`, {
+  const call = (m: string) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
     method: "POST", headers: { "x-goog-api-key": env("GEMINI_API_KEY"), "content-type": "application/json" },
     body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json" } }),
   });
+  let r = await call(model());
+  if ((r.status === 503 || r.status === 429) && model() !== FALLBACK) r = await call(FALLBACK);
   if (!r.ok) throw new Error(`Gemini ${r.status}: ${(await r.text()).slice(0, 200)}`);
   const d = await r.json();
   const text = d.candidates?.[0]?.content?.parts?.map((p: any) => p.text).join("") ?? "";
