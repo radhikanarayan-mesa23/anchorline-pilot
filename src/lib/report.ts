@@ -1,6 +1,7 @@
 import * as alp from "./alpaca";
 import { db, loadConfig, startRun, finishRun } from "./db";
 import { sendMail } from "./mail";
+import { neon } from "@neondatabase/serverless";
 
 const $ = (n: number) => (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: 0 });
 const pct = (n: number) => (n * 100).toFixed(2) + "%";
@@ -45,6 +46,9 @@ export async function buildReport() {
 }
 
 export async function runReport() {
+  // Once a day: a late or repeated scheduler call must not send a second report.
+  const prior = await neon(process.env.DATABASE_URL!).query("select 1 from runs where kind='report' and ok and started_at > now() - interval '20 hours' limit 1");
+  if (prior.length) return { skipped: "report already sent in the last 20 hours" };
   const run = await startRun("report");
   try { const r = await buildReport(); await sendMail(r.to, r.subject, r.text); await finishRun(run, { ok: true, summary: "sent to " + r.to.join(", ") }); return r; }
   catch (e: any) { await finishRun(run, { ok: false, error: String(e.message) }); throw e; }
