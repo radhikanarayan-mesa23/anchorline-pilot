@@ -1,0 +1,30 @@
+name: tick
+# Cloud scheduler: runs on GitHub's servers, independent of any laptop. Needs one repo secret: CRON_SECRET.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch: {}
+concurrency:
+  group: tick
+  cancel-in-progress: false
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call the engine routes that are due (UTC)
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          BASE=https://anchorline-pilot-sigma-five.vercel.app
+          H=$((10#$(date -u +%H))); M=$((10#$(date -u +%M))); D=$(date -u +%u)
+          call() { echo "== $1"; curl -sS -m 120 -w "\n[%{http_code}]\n" -H "Authorization: Bearer $CRON_SECRET" "$BASE/api/$1" || true; }
+          # report: daily 13:45 UTC; late runs are safe because the route sends at most one per 20 hours
+          if [ "$H" -eq 13 ] && [ "$M" -ge 45 ]; then call report; fi
+          if [ "$H" -eq 14 ] && [ "$M" -lt 15 ]; then call report; fi
+          if [ "$D" -le 5 ] && [ "$H" -ge 14 ] && [ "$H" -le 20 ]; then
+            call exits
+            # cycle every 15 minutes; a late tick still lands inside its quarter hour
+            if [ $((M % 15)) -lt 5 ]; then call cycle; fi
+          fi
+          call inbox
