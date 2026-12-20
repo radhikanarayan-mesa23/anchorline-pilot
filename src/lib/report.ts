@@ -39,7 +39,10 @@ export async function buildReport() {
   L.push(`\nRULE CHANGES (last 24h): ${changes.length ? "" : "none"}`);
   for (const c of changes) L.push(`- ${c.key}: ${JSON.stringify(c.old_value)} -> ${JSON.stringify(c.new_value)}`);
   L.push(`\nIGNORED EMAILS (not verified as Karthik): ${ignored.length || "none"}`);
-  for (const e of ignored) L.push(`- from ${e.from_addr}: "${e.subject}" (${e.verdict})`);
+  // Sender addresses and subjects of ignored mail are private (the mailbox is a real inbox), so only the reasons are listed.
+  const why: Record<string, number> = {};
+  for (const e of ignored) { const r = /not the authorised address/.test(String(e.verdict)) ? "sender is not the authorised address" : String(e.verdict).replace(/[\w.+-]+@[\w.-]+/g, "<address>"); why[r] = (why[r] ?? 0) + 1; }
+  for (const [r, n] of Object.entries(why)) L.push(`- ${n} x ${r}`);
   L.push(`\nModel cost last 24h: about $${cost.toFixed(4)} (estimate). Paused: ${cfg.paused ? "YES, new buys off" : "no"}.`);
   L.push(`\nThis is a paper-trading learning exercise, not investment advice.`);
   return { subject: `Anchorline report: equity ${$(eq)}, ${bought.length} bought, ${closed.length} sold`, text: L.join("\n"), to: cfg.report_to };
