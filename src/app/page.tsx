@@ -2,7 +2,7 @@ import { CardDeal, type DealCard } from "@/components/ui/card-deal";
 import { load } from "@/lib/stats";
 import { usd, pct } from "./ui";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 /** One card face. Coloured through the --deal-* variables, so the copy filled with the light gets white type on teal. */
 function Face({ title, value, line }: { title: string; value: string; line: string }) {
@@ -59,7 +59,7 @@ export default async function Home() {
           </nav>
         </header>
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-5 pb-[6svh] text-center text-white">
-          <div style={{ opacity: "clamp(0, 1 - (var(--p) - 0.01) * 11, 1)", translate: "0 calc(clamp(0, var(--p) - 0.01, 0.1) * -60svh)", filter: "blur(calc(clamp(0, var(--p) - 0.01, 0.1) * 60px))" }}>
+          <div style={{ opacity: "clamp(0, 1 - (var(--p) - 0.01) * 11, 1)", translate: "0 calc(clamp(0, var(--p) - 0.01, 0.1) * -60svh)" }}>
             <h1 className="text-[clamp(2.4rem,6vw,4.5rem)] leading-[1.02] font-medium tracking-[-0.035em] text-balance">
               <span className="block">News in. Trades out.</span>
               <span className="block text-white/60">Each with a reason.</span>
