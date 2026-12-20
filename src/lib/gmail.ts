@@ -23,12 +23,22 @@ export async function accessToken(): Promise<string> {
 }
 
 async function g<T = any>(path: string, init?: RequestInit): Promise<T> {
-  const r = await fetch("https://gmail.googleapis.com/gmail/v1/users/me" + path, {
-    ...init,
-    headers: { authorization: "Bearer " + (await accessToken()), "content-type": "application/json", ...(init?.headers ?? {}) },
-  });
-  if (!r.ok) throw new Error(`Gmail API ${r.status}: ${(await r.text()).slice(0, 200)}`);
-  return (await r.json()) as T;
+  // Reads are retried on network errors and 5xx (the only failures seen were transient "fetch failed"); sends are never retried, so no duplicate mail.
+  const reads = !init?.method || init.method === "GET";
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const r = await fetch("https://gmail.googleapis.com/gmail/v1/users/me" + path, {
+        ...init,
+        headers: { authorization: "Bearer " + (await accessToken()), "content-type": "application/json", ...(init?.headers ?? {}) },
+      });
+      if (r.status >= 500 && reads && attempt < 3) { await new Promise((x) => setTimeout(x, 400 * attempt)); continue; }
+      if (!r.ok) throw new Error(`Gmail API ${r.status}: ${(await r.text()).slice(0, 200)}`);
+      return (await r.json()) as T;
+    } catch (e: any) {
+      if (reads && attempt < 3 && /fetch failed|ECONN|ETIMEDOUT|network/i.test(String(e?.message))) { await new Promise((x) => setTimeout(x, 400 * attempt)); continue; }
+      throw e;
+    }
+  }
 }
 
 const b64url = (b: Buffer) => b.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
